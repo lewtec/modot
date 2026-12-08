@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,6 +91,15 @@ func (a GitRepoSyncAction) Run(ctx context.Context, _ *notification.Notification
 	if err := a.push(ctx, BackupGitRemoteName, branch); err != nil {
 		return err
 	}
+	// The branch just pushed is the one clients must follow. A bare remote can keep
+	// a HEAD symref to a branch deleted by a rename (master -> main), which leaves
+	// fresh clones without a checkout and pulls without a target. Repair it here so
+	// every synced machine fixes the remote, not just the one that ran the rename.
+	if err := a.ensureRemoteHead(ctx, BackupGitRemoteName, branch); err != nil {
+		slog.Warn("git repo sync pushed but could not guarantee the remote HEAD branch",
+			"src", a.Src, "dst", a.Dst, "branch", branch, "error", err)
+	}
+	a.refreshRemoteHeadRef(ctx, BackupGitRemoteName)
 	return nil
 }
 
@@ -263,6 +273,170 @@ func (a GitRepoSyncAction) push(ctx context.Context, remoteName, branch string) 
 	return nil
 }
 
+// remoteHeadSymref asks the remote which ref its HEAD points to. symbolic is
+// false when the remote advertises a detached HEAD or no HEAD at all.
+func (a GitRepoSyncAction) remoteHeadSymref(ctx context.Context, remoteName string) (target string, symbolic bool, err error) {
+	out, err := a.output(ctx, "ls-remote", "--symref", remoteName, "HEAD")
+	if err != nil {
+		return "", false, fmt.Errorf("inspect remote HEAD of %s: %w", a.Dst, err)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		ref, name, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if !ok || name != "HEAD" {
+			continue
+		}
+		if symref, ok := strings.CutPrefix(ref, "ref: "); ok {
+			return strings.TrimSpace(symref), true, nil
+		}
+	}
+	return "", false, nil
+}
+
+// remoteRefExists reports whether the remote currently advertises ref.
+func (a GitRepoSyncAction) remoteRefExists(ctx context.Context, remoteName, ref string) bool {
+	cmd := a.cmd(ctx, "ls-remote", "--exit-code", remoteName, ref)
+	cmd.Stdout = io.Discard
+	return cmd.Run() == nil
+}
+
+// ensureRemoteHead makes the remote HEAD point at branch, but only when it is
+// already broken: detached, absent, or aimed at a ref that no longer exists.
+// A HEAD aimed at another live branch is left alone, because the synced branch
+// may be a feature branch on a multi-branch remote.
+func (a GitRepoSyncAction) ensureRemoteHead(ctx context.Context, remoteName, branch string) error {
+	want := "refs/heads/" + branch
+	target, symbolic, err := a.remoteHeadSymref(ctx, remoteName)
+	if err != nil {
+		return err
+	}
+	if symbolic {
+		if target == want {
+			return nil
+		}
+		if a.remoteRefExists(ctx, remoteName, target) {
+			slog.Debug("remote HEAD points at another live branch; leaving it",
+				"dst", a.Dst, "head", target, "branch", branch)
+			return nil
+		}
+	}
+	if err := a.setRemoteHead(ctx, want); err != nil {
+		if symbolic {
+			return fmt.Errorf("remote HEAD of %s points at %q, which does not exist; set it to %s: %w", a.Dst, target, want, err)
+		}
+		return fmt.Errorf("remote %s has no valid HEAD; set it to %s: %w", a.Dst, want, err)
+	}
+	got, symbolic, err := a.remoteHeadSymref(ctx, remoteName)
+	if err != nil {
+		return err
+	}
+	if !symbolic || got != want {
+		return fmt.Errorf("remote HEAD of %s still points at %q after repair, want %s", a.Dst, got, want)
+	}
+	slog.Info("repaired remote HEAD", "dst", a.Dst, "now", want)
+	return nil
+}
+
+// setRemoteHead points a bare remote's HEAD at want. Local paths are rewritten
+// directly; scp-like and ssh:// remotes get one ssh command. Other transports
+// (https, git, file) have no way to set HEAD and are refused by the caller.
+func (a GitRepoSyncAction) setRemoteHead(ctx context.Context, want string) error {
+	loc, ok := parseGitRemoteLocation(a.Dst)
+	if !ok {
+		return fmt.Errorf("cannot set HEAD on remote %s: unsupported transport", a.Dst)
+	}
+	if loc.host == "" {
+		cmd := execdriver.MustRun(ctx, "git", "--git-dir", loc.path, "symbolic-ref", "HEAD", want)
+		cmd.Stdout = cmd.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("git --git-dir %s symbolic-ref HEAD %s: %w", loc.path, want, err)
+		}
+		return nil
+	}
+	remoteCmd := "git --git-dir=" + shellQuote(loc.path) + " symbolic-ref HEAD " + shellQuote(want)
+	args := make([]string, 0, 4)
+	if loc.port != "" {
+		args = append(args, "-p", loc.port)
+	}
+	args = append(args, loc.host, remoteCmd)
+	cmd := execdriver.MustRun(ctx, "ssh", args...)
+	cmd.Stdout = cmd.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("ssh %s %s: %w", loc.host, remoteCmd, err)
+	}
+	return nil
+}
+
+// refreshRemoteHeadRef updates the local refs/remotes/<remote>/HEAD so log
+// decorations and default-branch guesses follow the repaired remote HEAD.
+func (a GitRepoSyncAction) refreshRemoteHeadRef(ctx context.Context, remoteName string) {
+	cmd := a.cmd(ctx, "remote", "set-head", remoteName, "--auto")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	cmd.Stdout = io.Discard
+	if err := cmd.Run(); err != nil {
+		slog.Debug("could not refresh local remote HEAD ref",
+			"src", a.Src, "remote", remoteName, "error", err, "stderr", strings.TrimSpace(stderr.String()))
+	}
+}
+
+// gitRemoteLocation is the parseable part of a git remote URL needed to run a
+// one-off command on the remote side. host is empty for local paths.
+type gitRemoteLocation struct {
+	host string
+	port string
+	path string
+}
+
+// parseGitRemoteLocation understands absolute local paths, scp-like
+// [user@]host:path remotes, and ssh:// (or git+ssh://) URLs. Everything else,
+// such as https:// or file://, is rejected.
+func parseGitRemoteLocation(raw string) (gitRemoteLocation, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return gitRemoteLocation{}, false
+	}
+	if strings.Contains(s, "://") {
+		return parseSSHRemoteURL(s)
+	}
+	return parseScpLikeRemote(s)
+}
+
+func parseSSHRemoteURL(s string) (gitRemoteLocation, bool) {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "ssh" && u.Scheme != "git+ssh") || u.Host == "" {
+		return gitRemoteLocation{}, false
+	}
+	path := strings.TrimPrefix(u.Path, "/")
+	if path == "" {
+		return gitRemoteLocation{}, false
+	}
+	host := u.Hostname()
+	if u.User != nil {
+		host = u.User.String() + "@" + host
+	}
+	return gitRemoteLocation{host: host, port: u.Port(), path: path}, true
+}
+
+// parseScpLikeRemote handles [user@]host:path remotes and absolute local paths.
+func parseScpLikeRemote(s string) (gitRemoteLocation, bool) {
+	host, path, ok := strings.Cut(s, ":")
+	if !ok {
+		if filepath.IsAbs(s) {
+			return gitRemoteLocation{path: s}, true
+		}
+		return gitRemoteLocation{}, false
+	}
+	if host == "" || path == "" || strings.Contains(host, "/") {
+		return gitRemoteLocation{}, false
+	}
+	return gitRemoteLocation{host: host, path: path}, true
+}
+
+// shellQuote wraps s in single quotes for the remote POSIX shell.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // checkoutRemoteDefaultBranch checks out origin's default or first remote branch after a clone
 // that could not materialize HEAD (broken remote HEAD symref is common on bare rsync remotes).
 func (a GitRepoSyncAction) checkoutRemoteDefaultBranch(ctx context.Context) error {
@@ -297,8 +471,19 @@ func (a GitRepoSyncAction) checkoutRemoteDefaultBranch(ctx context.Context) erro
 			others = append(others, branch)
 		}
 	}
-	// Historical prepend tried defaults last-first (e.g. master before main).
-	slices.Reverse(preferred)
+	// Only reachable when the remote HEAD is broken. Prefer main over master:
+	// a stale master left behind by a rename must not win over the live main.
+	rank := func(branch string) int {
+		switch branch {
+		case "main":
+			return 0
+		case "master":
+			return 1
+		default:
+			return 2
+		}
+	}
+	slices.SortFunc(preferred, func(x, y string) int { return rank(x) - rank(y) })
 	candidates := append(preferred, others...)
 	for _, branch := range candidates {
 		if err := a.run(ctx, "checkout", "-B", branch, "origin/"+branch); err == nil {
