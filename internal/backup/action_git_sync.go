@@ -89,7 +89,20 @@ func (a GitRepoSyncAction) Run(ctx context.Context, _ *notification.Notification
 		}
 	}
 	if err := a.push(ctx, BackupGitRemoteName, branch); err != nil {
-		return err
+		// Legacy remotes were created as non-bare repos that only kept .git, so
+		// core.bare=false and a push to the checked-out branch is refused. While
+		// HEAD pointed at a missing branch the push passed by accident; once HEAD
+		// is fixed the refusal surfaces. Allow it only for that worktree-less
+		// layout, then retry once; never touch a remote that has a real worktree.
+		if !isCheckedOutBranchRefusal(err) {
+			return err
+		}
+		if healErr := a.allowPushToLegacyRemote(ctx, BackupGitRemoteName); healErr != nil {
+			return fmt.Errorf("%w (legacy non-bare remote: %w)", err, healErr)
+		}
+		if retryErr := a.push(ctx, BackupGitRemoteName, branch); retryErr != nil {
+			return retryErr
+		}
 	}
 	// The branch just pushed is the one clients must follow. A bare remote can keep
 	// a HEAD symref to a branch deleted by a rename (master -> main), which leaves
@@ -267,10 +280,123 @@ func (a GitRepoSyncAction) pullRebase(ctx context.Context, remoteName, branch st
 }
 
 func (a GitRepoSyncAction) push(ctx context.Context, remoteName, branch string) error {
-	if err := a.run(ctx, "push", "-u", remoteName, branch); err != nil {
-		return fmt.Errorf("git push failed for %s: %w", a.Src, err)
+	stderr, err := a.runCapture(ctx, "push", "-u", remoteName, branch)
+	if err != nil {
+		return fmt.Errorf("git push failed for %s: %w: %s", a.Src, err, strings.TrimSpace(stderr))
 	}
 	return nil
+}
+
+// runCapture is run with stderr kept both on the live session row and in a
+// buffer, so callers can classify a server-side refusal.
+func (a GitRepoSyncAction) runCapture(ctx context.Context, args ...string) (string, error) {
+	cmd := a.cmd(ctx, args...)
+	live := cmd.Stderr
+	if live == nil {
+		live = taskgroup.LineWriterFrom(ctx)
+	}
+	var stderr bytes.Buffer
+	cmd.Stdout = io.MultiWriter(live, &stderr)
+	cmd.Stderr = cmd.Stdout
+	err := cmd.Run()
+	if c, ok := live.(io.Closer); ok {
+		if closer := c; closer != nil {
+			if closeErr := closer.Close(); closeErr != nil {
+				slog.Error("unexpected error", "op", "close", "error", closeErr)
+			}
+		}
+	}
+	return stderr.String(), err
+}
+
+// isCheckedOutBranchRefusal matches the receive.denyCurrentBranch=refuse error
+// sent by a non-bare remote when the pushed branch is the one it has checked out.
+func isCheckedOutBranchRefusal(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "refusing to update checked out branch") ||
+		strings.Contains(msg, "denycurrentbranch")
+}
+
+// allowPushToLegacyRemote sets receive.denyCurrentBranch=ignore on a non-bare
+// remote whose root only holds .git (no worktree, so nothing to desynchronize).
+// A non-bare remote with real files is refused: its worktree belongs to someone.
+func (a GitRepoSyncAction) allowPushToLegacyRemote(ctx context.Context, remoteName string) error {
+	loc, ok := parseGitRemoteLocation(a.Dst)
+	if !ok {
+		return fmt.Errorf("cannot adjust receive policy on remote %s: unsupported transport", a.Dst)
+	}
+	if !a.remoteHasLegacyLayout(ctx, loc) {
+		return fmt.Errorf("remote %s is non-bare with a worktree; refusing to change receive.denyCurrentBranch", a.Dst)
+	}
+	if err := a.remoteGitConfig(ctx, loc, "receive.denyCurrentBranch", "ignore"); err != nil {
+		return err
+	}
+	slog.Warn("legacy non-bare backup remote: set receive.denyCurrentBranch=ignore; migrate it to bare when possible",
+		"dst", a.Dst)
+	return nil
+}
+
+// remoteHasLegacyLayout reports whether the remote root holds nothing but .git,
+// the footprint of a repo initialized non-bare and used without a worktree.
+func (a GitRepoSyncAction) remoteHasLegacyLayout(ctx context.Context, loc gitRemoteLocation) bool {
+	if loc.host == "" {
+		entries, err := os.ReadDir(loc.path)
+		if err != nil {
+			return false
+		}
+		return len(entries) == 1 && entries[0].Name() == ".git" && entries[0].IsDir()
+	}
+	out, err := a.sshOutput(ctx, loc, "ls -a "+shellQuote(loc.path))
+	if err != nil {
+		return false
+	}
+	var entries []string
+	for _, line := range strings.Split(string(out), "\n") {
+		name := strings.TrimSpace(line)
+		if name == "" || name == "." || name == ".." {
+			continue
+		}
+		entries = append(entries, name)
+	}
+	return len(entries) == 1 && entries[0] == ".git"
+}
+
+// remoteGitConfig sets key=value in the remote repo config. Legacy non-bare
+// remotes keep the git dir at <path>/.git, so -C <path> finds it; bare ones
+// also answer with -C <path>.
+func (a GitRepoSyncAction) remoteGitConfig(ctx context.Context, loc gitRemoteLocation, key, value string) error {
+	if loc.host == "" {
+		cmd := execdriver.MustRun(ctx, "git", "-C", loc.path, "config", key, value)
+		cmd.Stdout = cmd.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("git -C %s config %s %s: %w", loc.path, key, value, err)
+		}
+		return nil
+	}
+	if _, err := a.sshOutput(ctx, loc, "git -C "+shellQuote(loc.path)+" config "+shellQuote(key)+" "+shellQuote(value)); err != nil {
+		return err
+	}
+	return nil
+}
+
+// sshOutput runs one command on an scp-like or ssh:// remote and returns stdout.
+func (a GitRepoSyncAction) sshOutput(ctx context.Context, loc gitRemoteLocation, remoteCmd string) ([]byte, error) {
+	args := make([]string, 0, 4)
+	if loc.port != "" {
+		args = append(args, "-p", loc.port)
+	}
+	args = append(args, loc.host, remoteCmd)
+	cmd := execdriver.MustRun(ctx, "ssh", args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("ssh %s %s: %w: %s", loc.host, remoteCmd, err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.Bytes(), nil
 }
 
 // remoteHeadSymref asks the remote which ref its HEAD points to. symbolic is
@@ -344,24 +470,27 @@ func (a GitRepoSyncAction) setRemoteHead(ctx context.Context, want string) error
 	if !ok {
 		return fmt.Errorf("cannot set HEAD on remote %s: unsupported transport", a.Dst)
 	}
+	// A legacy non-bare remote keeps its git dir at <path>/.git, so -C finds it;
+	// a bare remote needs --git-dir=<path>.
+	legacy := a.remoteHasLegacyLayout(ctx, loc)
 	if loc.host == "" {
-		cmd := execdriver.MustRun(ctx, "git", "--git-dir", loc.path, "symbolic-ref", "HEAD", want)
+		args := []string{"--git-dir", loc.path, "symbolic-ref", "HEAD", want}
+		if legacy {
+			args = []string{"-C", loc.path, "symbolic-ref", "HEAD", want}
+		}
+		cmd := execdriver.MustRun(ctx, "git", args...)
 		cmd.Stdout = cmd.Stderr
 		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("git --git-dir %s symbolic-ref HEAD %s: %w", loc.path, want, err)
+			return fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 		}
 		return nil
 	}
 	remoteCmd := "git --git-dir=" + shellQuote(loc.path) + " symbolic-ref HEAD " + shellQuote(want)
-	args := make([]string, 0, 4)
-	if loc.port != "" {
-		args = append(args, "-p", loc.port)
+	if legacy {
+		remoteCmd = "git -C " + shellQuote(loc.path) + " symbolic-ref HEAD " + shellQuote(want)
 	}
-	args = append(args, loc.host, remoteCmd)
-	cmd := execdriver.MustRun(ctx, "ssh", args...)
-	cmd.Stdout = cmd.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("ssh %s %s: %w", loc.host, remoteCmd, err)
+	if _, err := a.sshOutput(ctx, loc, remoteCmd); err != nil {
+		return err
 	}
 	return nil
 }

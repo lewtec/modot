@@ -158,6 +158,78 @@ func TestEnsureRemoteHeadRepairsDetachedHead(t *testing.T) {
 	require.Equal(t, "refs/heads/main", target)
 }
 
+// newLegacyNonBareRemote builds the layout found on rsync.net: a repo created
+// non-bare whose root only holds .git (no worktree), with HEAD on main.
+func newLegacyNonBareRemote(t *testing.T, deny string, keepWorktree bool) (remote, work string) {
+	t.Helper()
+	root := t.TempDir()
+	remote = filepath.Join(root, "legacy")
+	work = filepath.Join(root, "work")
+
+	require.NoError(t, execGit(t, "", "init", "--quiet", "--initial-branch=main", remote))
+	require.NoError(t, execGit(t, remote, "config", "user.email", "test@example.com"))
+	require.NoError(t, execGit(t, remote, "config", "user.name", "Test User"))
+	require.NoError(t, os.WriteFile(filepath.Join(remote, "a.txt"), []byte("hello\n"), 0o644))
+	require.NoError(t, execGit(t, remote, "add", "a.txt"))
+	require.NoError(t, execGit(t, remote, "commit", "--quiet", "-m", "init"))
+	require.NoError(t, execGit(t, remote, "config", "receive.denyCurrentBranch", deny))
+	if !keepWorktree {
+		require.NoError(t, os.Remove(filepath.Join(remote, "a.txt")))
+	}
+	require.NoError(t, execGit(t, "", "clone", "--quiet", remote, work))
+	return remote, work
+}
+
+func TestGitRepoSyncRunHealsLegacyNonBareRemote(t *testing.T) {
+	ctx := t.Context()
+	remote, _ := newLegacyNonBareRemote(t, "refuse", false)
+	src := filepath.Join(t.TempDir(), "personal-beancount")
+	require.NoError(t, execGit(t, "", "clone", "--quiet", remote, src))
+	require.NoError(t, os.WriteFile(filepath.Join(src, "novo.txt"), []byte("new\n"), 0o644))
+
+	t.Setenv("GIT_AUTHOR_NAME", "Test User")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "Test User")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
+
+	action := GitRepoSyncAction{Src: src, Dst: remote}
+	require.NoError(t, action.Run(ctx, nil), "push must heal receive.denyCurrentBranch and retry")
+
+	clone := filepath.Join(t.TempDir(), "clone")
+	require.NoError(t, execGit(t, "", "clone", "--quiet", remote, clone))
+	content, err := os.ReadFile(filepath.Join(clone, "novo.txt"))
+	require.NoError(t, err)
+	require.Equal(t, "new\n", string(content))
+
+	deny := strings.TrimSpace(string(gitOutput(t, remote, "config", "--get", "receive.denyCurrentBranch")))
+	require.Equal(t, "ignore", deny)
+	entries, err := os.ReadDir(remote)
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "healing must not migrate or create a worktree")
+	require.Equal(t, ".git", entries[0].Name())
+}
+
+func TestGitRepoSyncRunRefusesLiveWorktreeRemote(t *testing.T) {
+	ctx := t.Context()
+	remote, _ := newLegacyNonBareRemote(t, "refuse", true)
+	src := filepath.Join(t.TempDir(), "repo")
+	require.NoError(t, execGit(t, "", "clone", "--quiet", remote, src))
+	require.NoError(t, os.WriteFile(filepath.Join(src, "novo.txt"), []byte("new\n"), 0o644))
+
+	t.Setenv("GIT_AUTHOR_NAME", "Test User")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "Test User")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
+
+	action := GitRepoSyncAction{Src: src, Dst: remote}
+	err := action.Run(ctx, nil)
+	require.Error(t, err, "a remote with a real worktree must not have its receive policy changed")
+	require.Contains(t, err.Error(), "worktree")
+
+	deny := strings.TrimSpace(string(gitOutput(t, remote, "config", "--get", "receive.denyCurrentBranch")))
+	require.Equal(t, "refuse", deny)
+}
+
 // TestGitRepoSyncRunRepairsRemoteHead is the end-to-end case: a fresh Src is
 // cloned from an orphan-HEAD remote, checked out, pushed, and the remote HEAD
 // ends pointing at the synced branch.
