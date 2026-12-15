@@ -24,10 +24,47 @@ import (
 )
 
 const (
-	registryInstallToolTimeout = 8 * time.Minute
+	registryInstallToolTimeout = 25 * time.Minute
 	registryInstallConcurrency = 4
 	registryInstallGrace       = 5 * time.Second
 )
+
+// registryInstallSlowTools lists tools with large downloads or slow extraction.
+// Start them first so the bounded workers do not leave them until the end of
+// the run, where they can exceed the outer test timeout.
+var registryInstallSlowTools = []string{
+	"flutter",
+	"llvm",
+	"blender",
+	"helium-browser",
+}
+
+// orderRegistryInstallTools puts known slow tools first (in the order listed in
+// registryInstallSlowTools) and preserves the incoming order for the rest.
+func orderRegistryInstallTools(names []string) []string {
+	present := make(map[string]bool, len(names))
+	for _, name := range names {
+		present[name] = true
+	}
+
+	ordered := make([]string, 0, len(names))
+	seen := make(map[string]bool, len(names))
+	for _, name := range registryInstallSlowTools {
+		if !present[name] || seen[name] {
+			continue
+		}
+		ordered = append(ordered, name)
+		seen[name] = true
+	}
+	for _, name := range names {
+		if seen[name] {
+			continue
+		}
+		ordered = append(ordered, name)
+		seen[name] = true
+	}
+	return ordered
+}
 
 var stepSummaryMu sync.Mutex
 
@@ -368,9 +405,33 @@ func TestRegistryInstall(t *testing.T) {
 	// at once starves bandwidth and can exhaust runner memory.
 	semaphore := make(chan struct{}, registryInstallConcurrency)
 
-	for _, name := range registry.ListTools() {
+	names := orderRegistryInstallTools(registry.ListTools())
+	gates := make([]chan struct{}, len(names))
+	for i := range gates {
+		gates[i] = make(chan struct{})
+	}
+
+	// Release tools onto the semaphore in slowest-first order. Parallel
+	// subtests otherwise start in scheduler order, which can starve the slow
+	// tools until the end of the run.
+	go func() {
+		for _, gate := range gates {
+			select {
+			case semaphore <- struct{}{}:
+			case <-t.Context().Done():
+				return
+			}
+			close(gate)
+		}
+	}()
+
+	for i, name := range names {
+		gate := gates[i]
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			<-gate
+			defer func() { <-semaphore }()
+
 			installed, err := registry.NewTool(name)
 			if err != nil {
 				outcome := installOutcome{
@@ -388,13 +449,6 @@ func TestRegistryInstall(t *testing.T) {
 				recordOutcome(t, recorder, name, outcome, time.Now())
 				return
 			}
-
-			select {
-			case semaphore <- struct{}{}:
-			case <-t.Context().Done():
-				return
-			}
-			defer func() { <-semaphore }()
 
 			started := time.Now()
 			dest := t.TempDir()
@@ -574,4 +628,13 @@ func TestFormatInstallSummary(t *testing.T) {
 	assert.Contains(t, summary, "| `opencode` | skipped | RunChecks |")
 	assert.Contains(t, summary, "known provider failure")
 	assert.Contains(t, summary, "| `ruff` | passed |")
+}
+
+func TestOrderRegistryInstallTools(t *testing.T) {
+	t.Parallel()
+	input := []string{"actionlint", "blender", "flutter", "helium-browser", "llvm", "ruff", "uv"}
+	want := []string{"flutter", "llvm", "blender", "helium-browser", "actionlint", "ruff", "uv"}
+	assert.Equal(t, want, orderRegistryInstallTools(input))
+	assert.Equal(t, []string{"actionlint", "blender", "flutter", "helium-browser", "llvm", "ruff", "uv"}, input, "input must not be mutated")
+	assert.Equal(t, []string{"actionlint", "uv"}, orderRegistryInstallTools([]string{"actionlint", "uv"}))
 }
