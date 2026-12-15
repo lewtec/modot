@@ -1,0 +1,16 @@
+package modot
+
+hosts: {
+	"{{ .Hostname }}": {
+		ips: {{ toJSON .LocalIPs }}
+		user: "{{ .Hostname }}"
+	}
+}
+
+modules: {
+	example: {
+		input:  "self"
+		path:   "modules/example"
+		enable: true
+	}
+}

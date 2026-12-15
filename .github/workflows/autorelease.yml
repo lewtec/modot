@@ -1,0 +1,83 @@
+name: Autorelease
+
+on:
+  push:
+    branches:
+    - master
+    tags:
+    - '*'
+  pull_request:
+    branches:
+    - master
+  workflow_dispatch:
+    inputs:
+      new_version:
+        description: 'New tag version'
+        type: choice
+        default: 'patch'
+        options:
+        - patch
+        - minor
+        - major
+  schedule:
+  - cron: '0 2 * * 6'   # saturday 2am
+jobs:
+  autorelease:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      attestations: write
+      id-token: write
+      pull-requests: write
+    steps:
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Setup git config
+      run: |
+        git config user.name actions-bot
+        git config user.email actions-bot@users.noreply.github.com
+
+    - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5
+
+    - name: Codegen
+      run: mise codegen
+
+    - name: Format
+      run: mise format
+
+    - name: Build binaries
+      run: mise ci
+
+    # Multi-target catalog install lives in registry-install.yml (not here).
+
+    - name: Create Pull Request if there is new stuff from updaters
+      if: github.event_name != 'pull_request'
+      uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
+      id: pr_create
+      with:
+        commit-message: Updater script changes
+        branch: updater-bot
+        delete-branch: true
+        title: "Updater: stuff changed"
+        body: |
+          Changes caused from update scripts
+
+    - name: Stop if a pull request was created
+      if: github.event_name != 'pull_request'
+      env:
+        PR_NUMBER: ${{ steps.pr_create.outputs.pull-request-number }}
+      run: |
+        if [[ ! -z "$PR_NUMBER" ]]; then
+          echo "The update scripts changed something and a PR was created. Giving up deploy." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+        fi
+
+    - name: Release
+      if: github.event.inputs.new_version != '' && github.event_name != 'pull_request'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        NEW_VERSION: ${{ github.event.inputs.new_version }}
+      run: "mise release \"$NEW_VERSION\""
