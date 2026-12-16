@@ -406,31 +406,15 @@ func TestRegistryInstall(t *testing.T) {
 	semaphore := make(chan struct{}, registryInstallConcurrency)
 
 	names := orderRegistryInstallTools(registry.ListTools())
-	gates := make([]chan struct{}, len(names))
-	for i := range gates {
-		gates[i] = make(chan struct{})
-	}
-
-	// Release tools onto the semaphore in slowest-first order. Parallel
-	// subtests otherwise start in scheduler order, which can starve the slow
-	// tools until the end of the run.
-	go func() {
-		for _, gate := range gates {
-			select {
-			case semaphore <- struct{}{}:
-			case <-t.Context().Done():
-				return
-			}
-			close(gate)
-		}
-	}()
-
-	for i, name := range names {
-		gate := gates[i]
+	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			<-gate
-			defer func() { <-semaphore }()
+			select {
+			case semaphore <- struct{}{}:
+				defer func() { <-semaphore }()
+			case <-t.Context().Done():
+				t.Fatalf("waiting for install slot: %v", t.Context().Err())
+			}
 
 			installed, err := registry.NewTool(name)
 			if err != nil {
