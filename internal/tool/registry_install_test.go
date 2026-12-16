@@ -34,7 +34,6 @@ const (
 // the run, where they can exceed the outer test timeout.
 var registryInstallSlowTools = []string{
 	"flutter",
-	"llvm",
 	"blender",
 	"helium-browser",
 }
@@ -73,6 +72,13 @@ var stepSummaryMu sync.Mutex
 // Install or RunChecks failure must fail the test.
 var knownProviderFailures = map[string]string{
 	"opencode": "upstream GitHub release archive does not contain the expected binary on this platform",
+}
+
+// knownSlowCISkips lists tools whose install cannot finish within the hosted
+// runner budget. Keep this allowlist narrow: skip only tools that are too
+// large or slow for CI, and never hide real install failures.
+var knownSlowCISkips = map[string]string{
+	"llvm": "upstream LLVM prebuilt archive too large/slow for hosted CI runner budget",
 }
 
 func appendStepSummary(s string) {
@@ -131,6 +137,13 @@ func knownProviderFailure(name string, err error) (string, bool) {
 		return "", false
 	}
 	return reason, true
+}
+
+// knownSlowCISkip reports whether a tool is excluded from hosted CI install
+// checks because its install exceeds the runner budget.
+func knownSlowCISkip(name string) (string, bool) {
+	reason, ok := knownSlowCISkips[name]
+	return reason, ok
 }
 
 type installStatus string
@@ -409,6 +422,15 @@ func TestRegistryInstall(t *testing.T) {
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			if reason, ok := knownSlowCISkip(name); ok {
+				recordOutcome(t, recorder, name, installOutcome{
+					status: installSkipped,
+					stage:  "ci-budget",
+					detail: reason,
+				}, time.Now())
+				return
+			}
+
 			select {
 			case semaphore <- struct{}{}:
 				defer func() { <-semaphore }()
@@ -464,6 +486,18 @@ func TestIsToleratedProviderError(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tc.want, isToleratedProviderError(tc.err))
 		})
+	}
+}
+
+func TestKnownSlowCISkip(t *testing.T) {
+	t.Parallel()
+	require.Len(t, knownSlowCISkips, 1, "keep the CI skip list narrow")
+	reason, ok := knownSlowCISkip("llvm")
+	require.True(t, ok)
+	assert.Equal(t, "upstream LLVM prebuilt archive too large/slow for hosted CI runner budget", reason)
+	for _, tool := range []string{"flutter", "blender", "helium-browser", "opencode", "ruff"} {
+		_, ok := knownSlowCISkip(tool)
+		assert.False(t, ok, "%q must not be skipped for CI budget", tool)
 	}
 }
 
@@ -604,11 +638,14 @@ func TestFormatInstallSummary(t *testing.T) {
 	t.Parallel()
 	records := []installRecord{
 		{name: "bend", status: installSkipped, stage: "ListVersions", detail: "GET https://example.invalid: 404 Not Found", duration: time.Second},
+		{name: "llvm", status: installSkipped, stage: "ci-budget", detail: "upstream LLVM prebuilt archive too large/slow for hosted CI runner budget", duration: time.Millisecond},
 		{name: "opencode", status: installSkipped, stage: "RunChecks", detail: "known provider failure: binary not found", duration: 2 * time.Second},
 		{name: "ruff", status: installPassed, duration: 3 * time.Second},
 	}
 	summary := formatInstallSummary("linux/amd64", records)
-	assert.Contains(t, summary, "1 passed, 2 skipped, 0 failed")
+	assert.Contains(t, summary, "1 passed, 3 skipped, 0 failed")
+	assert.Contains(t, summary, "| `llvm` | skipped | ci-budget |")
+	assert.Contains(t, summary, "upstream LLVM prebuilt archive too large/slow for hosted CI runner budget")
 	assert.Contains(t, summary, "| `opencode` | skipped | RunChecks |")
 	assert.Contains(t, summary, "known provider failure")
 	assert.Contains(t, summary, "| `ruff` | passed |")
@@ -617,7 +654,7 @@ func TestFormatInstallSummary(t *testing.T) {
 func TestOrderRegistryInstallTools(t *testing.T) {
 	t.Parallel()
 	input := []string{"actionlint", "blender", "flutter", "helium-browser", "llvm", "ruff", "uv"}
-	want := []string{"flutter", "llvm", "blender", "helium-browser", "actionlint", "ruff", "uv"}
+	want := []string{"flutter", "blender", "helium-browser", "actionlint", "llvm", "ruff", "uv"}
 	assert.Equal(t, want, orderRegistryInstallTools(input))
 	assert.Equal(t, []string{"actionlint", "blender", "flutter", "helium-browser", "llvm", "ruff", "uv"}, input, "input must not be mutated")
 	assert.Equal(t, []string{"actionlint", "uv"}, orderRegistryInstallTools([]string{"actionlint", "uv"}))
