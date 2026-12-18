@@ -82,7 +82,7 @@
       "kind": "tool",
       "ref": "registry:shellcheck",
       "depName": "koalaman/shellcheck",
-      "currentValue": "0.11.0",
+      "currentValue": "0.12.0",
       "datasource": "github-releases"
     }
   ]
