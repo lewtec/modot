@@ -203,6 +203,21 @@ lint?: #Checks
 // Formatters for `modot codebase format`.
 formatter?: #Checks
 
+// Version settings for `modot codebase version` (svu-compatible).
+// Defaults match the standard repo config: prefix "", always true, v0 true.
+version?: #Version
+#Version: {
+	prefix?: string
+	pattern?: string
+	mode?: "all" | "current"
+	output?: string
+	prerelease?: string
+	metadata?: string
+	always?: bool
+	v0?: bool
+	directories?: [...string]
+}
+
 // #Checks is a map of named check tools (lint or formatter).
 #Checks: {
 	tools?: [string]: #CheckTool
