@@ -194,6 +194,12 @@ lazy_tools?: [string]: #LazyTool
 drivers?: [string]: [string]: int
 concurrency?: #Concurrency
 
+// Ordered rule list for `modot ci`.
+ci?: #CI
+#CI: {
+	steps: [...string]
+}
+
 // LSP router: language servers behind `modot codebase lsp`.
 // Empty / omitted means the proxy still speaks LSP but routes nowhere.
 lsp?: #LSP
