@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"github.com/a-h/templ"
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters/html"
-	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters/html"
+	"github.com/alecthomas/chroma/v3/lexers"
+	"github.com/alecthomas/chroma/v3/styles"
 )
 
 // highlight renders text as Chroma-highlighted HTML. The lexer comes from the
@@ -22,7 +22,7 @@ func highlight(text, path string) templ.Component {
 	}
 	lexer = chroma.Coalesce(lexer)
 
-	iterator, err := lexer.Tokenise(nil, text)
+	iterator, err := lexer.Tokenise(text)
 	if err != nil {
 		slog.Warn("dashboard: tokenise file", "path", path, "error", err)
 
