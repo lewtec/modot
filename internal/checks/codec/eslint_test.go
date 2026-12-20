@@ -23,9 +23,9 @@ func TestParseAndConvert(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, run.Results, 2)
 	require.Equal(t, "no-unused-vars", *run.Results[0].RuleID)
-	require.Equal(t, "error", *run.Results[0].Level)
+	require.Equal(t, "error", run.Results[0].Level)
 	require.Equal(t, "no-console", *run.Results[1].RuleID)
-	require.Equal(t, "warning", *run.Results[1].Level)
+	require.Equal(t, "warning", run.Results[1].Level)
 }
 
 func TestParseAndConvert_WithRawNewlineInString(t *testing.T) {

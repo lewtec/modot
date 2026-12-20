@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/lewtec/modot/internal/checks"
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
 // ErrUnknownCodec is returned when Decode is given a codec name outside the

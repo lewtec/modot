@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,14 +37,14 @@ func TestWriteWorkflowCommand(t *testing.T) {
 
 func TestAnnotateFiltersByDiff(t *testing.T) {
 	// unit-level: extract + filter logic via parse only; full Annotate needs git.
-	run := sarif.NewRun(*sarif.NewTool(sarif.NewDriver("t")))
+	run := sarif.NewRun().WithTool(sarif.NewTool().WithDriver(sarif.NewToolComponent().WithName("t")))
 	run.AddResult(sarif.NewRuleResult("r").
 		WithLevel("error").
 		WithMessage(sarif.NewTextMessage("m")).
 		WithLocations([]*sarif.Location{
 			sarif.NewLocation().WithPhysicalLocation(
 				sarif.NewPhysicalLocation().
-					WithArtifactLocation(sarif.NewArtifactLocation().WithUri("foo.go")).
+					WithArtifactLocation(sarif.NewArtifactLocation().WithURI("foo.go")).
 					WithRegion(sarif.NewRegion().WithStartLine(11)),
 			),
 		}))

@@ -14,7 +14,7 @@ import (
 	lewgit "github.com/lewtec/lewkit/x/git"
 	execdriver "github.com/lewtec/modot/internal/driver/exec"
 
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
 // AnnotateOptions controls review-mode behavior.
@@ -64,7 +64,10 @@ func AnnotateIfApplicable(ctx context.Context, report *sarif.Report, opts Annota
 
 	n := 0
 	for _, run := range report.Runs {
-		tool := run.Tool.Driver.Name
+		tool := ""
+		if run.Tool != nil && run.Tool.Driver != nil && run.Tool.Driver.Name != nil {
+			tool = *run.Tool.Driver.Name
+		}
 		for _, res := range run.Results {
 			file, line, col, msg, level := extractFinding(res)
 			if file == "" || line <= 0 {
@@ -237,8 +240,8 @@ func normalizeRepoPath(root, file string) string {
 
 func extractFinding(res *sarif.Result) (file string, line, col int, msg, level string) {
 	level = "warning"
-	if res.Level != nil {
-		level = *res.Level
+	if res.Level != "" {
+		level = res.Level
 	}
 	if res.Message.Text != nil {
 		msg = *res.Message.Text

@@ -10,7 +10,7 @@ import (
 	"github.com/lewtec/modot/internal/checks"
 	"github.com/lewtec/modot/internal/checks/codec"
 
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
 // RunAll loads CUE lint tools for dir, runs applicable ones in parallel, bundles SARIF.
@@ -95,8 +95,16 @@ func runOne(ctx context.Context, dir string, t checks.Tool, det checks.DetectRes
 		}
 		return nil, fmt.Errorf("%s: %w", t.Name, err)
 	}
-	if run != nil && run.Tool.Driver.Name == "" {
-		run.Tool.Driver.Name = t.Name
+	if run != nil {
+		if run.Tool == nil {
+			run.Tool = sarif.NewTool()
+		}
+		if run.Tool.Driver == nil {
+			run.Tool.Driver = sarif.NewToolComponent()
+		}
+		if run.Tool.Driver.Name == nil || *run.Tool.Driver.Name == "" {
+			run.Tool.Driver.Name = checks.StringPtr(t.Name)
+		}
 	}
 	return run, nil
 }

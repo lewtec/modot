@@ -19,8 +19,8 @@ func TestDecodeShellcheckLevels(t *testing.T) {
 	require.Len(t, run.Results, 3)
 	levels := []string{}
 	for _, r := range run.Results {
-		if r.Level != nil {
-			levels = append(levels, *r.Level)
+		if r.Level != "" {
+			levels = append(levels, r.Level)
 		}
 	}
 	require.Equal(t, []string{"error", "note", "warning"}, levels)

@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/lewtec/modot/internal/checks"
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
 const shellcheckInfoURI = "https://github.com/koalaman/shellcheck"
@@ -37,9 +37,9 @@ func decodeShellcheck(toolName string, data []byte) (*sarif.Run, error) {
 	if name == "" {
 		name = "shellcheck"
 	}
-	driver := sarif.NewDriver(name)
+	driver := sarif.NewToolComponent().WithName(name)
 	driver.InformationURI = checks.StringPtr(shellcheckInfoURI)
-	run := sarif.NewRun(*sarif.NewTool(driver))
+	run := sarif.NewRun().WithTool(sarif.NewTool().WithDriver(driver))
 	for _, issue := range issues {
 		level := "warning"
 		switch issue.Level {
@@ -59,7 +59,7 @@ func decodeShellcheck(toolName string, data []byte) (*sarif.Run, error) {
 		}
 		loc := sarif.NewLocation().
 			WithPhysicalLocation(sarif.NewPhysicalLocation().
-				WithArtifactLocation(sarif.NewArtifactLocation().WithUri(issue.File)).
+				WithArtifactLocation(sarif.NewArtifactLocation().WithURI(issue.File)).
 				WithRegion(region))
 		run.AddResult(
 			sarif.NewRuleResult(fmt.Sprintf("SC%d", issue.Code)).

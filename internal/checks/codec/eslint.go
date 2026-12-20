@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
 type eslintMessage struct {
@@ -40,7 +40,7 @@ func parseAndConvertESLint(output []byte) (*sarif.Run, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unmarshal eslint output: %w", err)
 	}
-	run := sarif.NewRun(*sarif.NewTool(sarif.NewDriver("eslint")))
+	run := sarif.NewRun().WithTool(sarif.NewTool().WithDriver(sarif.NewToolComponent().WithName("eslint")))
 	for _, result := range results {
 		for _, msg := range result.Messages {
 			level := "warning"
@@ -54,7 +54,7 @@ func parseAndConvertESLint(output []byte) (*sarif.Run, error) {
 					sarif.NewLocation().
 						WithPhysicalLocation(sarif.NewPhysicalLocation().
 							WithArtifactLocation(sarif.NewArtifactLocation().
-								WithUri(result.FilePath)).
+								WithURI(result.FilePath)).
 							WithRegion(sarif.NewRegion().
 								WithStartLine(msg.Line).
 								WithStartColumn(msg.Column).

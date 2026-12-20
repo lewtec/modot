@@ -5,21 +5,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 	"github.com/stretchr/testify/require"
 )
 
 func TestWriteTableKeepsOneFindingPerLine(t *testing.T) {
 	t.Parallel()
 
-	run := sarif.NewRun(*sarif.NewTool(sarif.NewDriver("deslop-please-rs")))
+	run := sarif.NewRun().WithTool(sarif.NewTool().WithDriver(sarif.NewToolComponent().WithName("deslop-please-rs")))
 	run.AddResult(
 		sarif.NewRuleResult("field-leak").
 			WithLevel("error").
 			WithMessage(sarif.NewTextMessage("`Native::args` is known outside `Native`\nsrc/fold.rs:728:1: `colcha::fold::fold_native`")).
 			WithLocations([]*sarif.Location{
 				sarif.NewLocation().WithPhysicalLocation(sarif.NewPhysicalLocation().
-					WithArtifactLocation(sarif.NewArtifactLocation().WithUri("src/fold.rs")).
+					WithArtifactLocation(sarif.NewArtifactLocation().WithURI("src/fold.rs")).
 					WithRegion(sarif.NewRegion().WithStartLine(728))),
 			}),
 	)
