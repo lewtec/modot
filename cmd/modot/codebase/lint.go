@@ -20,7 +20,7 @@ import (
 	"github.com/lewtec/modot/internal/cmdarg"
 
 	"github.com/lewtec/lewkit/x/cmd"
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
 type Lint struct {
@@ -102,12 +102,14 @@ func writeTable(out io.Writer, report *sarif.Report) error {
 	}
 
 	for _, run := range report.Runs {
-		toolName := run.Tool.Driver.Name
-
-		if run.Tool.Driver.Name != "" {
-			toolName = run.Tool.Driver.Name
-		} else if run.Tool.Driver.InformationURI != nil {
-			toolName = *run.Tool.Driver.InformationURI
+		toolName := ""
+		if run.Tool != nil && run.Tool.Driver != nil {
+			if run.Tool.Driver.Name != nil {
+				toolName = *run.Tool.Driver.Name
+			}
+			if toolName == "" && run.Tool.Driver.InformationURI != nil {
+				toolName = *run.Tool.Driver.InformationURI
+			}
 		}
 
 		for _, res := range run.Results {
@@ -137,8 +139,8 @@ func writeTable(out io.Writer, report *sarif.Report) error {
 			}
 
 			level := "unknown"
-			if res.Level != nil {
-				level = *res.Level
+			if res.Level != "" {
+				level = res.Level
 			}
 
 			if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", toolName, level, fileLine, msg); err != nil {

@@ -3,7 +3,7 @@ package checks
 import (
 	"fmt"
 
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
 // FirstSARIFRun parses SARIF bytes and returns the first run, or (nil, nil)
@@ -22,10 +22,7 @@ func FirstSARIFRun(data []byte) (*sarif.Run, error) {
 // BundleRuns builds a single SARIF 2.1.0 report from per-tool runs (nil entries
 // skipped). Order of runs matches the argument order.
 func BundleRuns(runs ...*sarif.Run) (*sarif.Report, error) {
-	report, err := sarif.New(sarif.Version210)
-	if err != nil {
-		return nil, err
-	}
+	report := sarif.NewReport()
 	for _, run := range runs {
 		if run != nil {
 			report.AddRun(run)

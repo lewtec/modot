@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/lewtec/modot/internal/checks"
-	"github.com/owenrumney/go-sarif/v2/sarif"
+	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
 const actionlintInfoURI = "https://github.com/rhysd/actionlint"
@@ -35,9 +35,9 @@ func decodeActionlint(toolName string, data []byte) (*sarif.Run, error) {
 	if name == "" {
 		name = "actionlint"
 	}
-	driver := sarif.NewDriver(name)
+	driver := sarif.NewToolComponent().WithName(name)
 	driver.InformationURI = checks.StringPtr(actionlintInfoURI)
-	run := sarif.NewRun(*sarif.NewTool(driver))
+	run := sarif.NewRun().WithTool(sarif.NewTool().WithDriver(driver))
 	for _, issue := range issues {
 		region := sarif.NewRegion().
 			WithStartLine(issue.Line).
@@ -47,7 +47,7 @@ func decodeActionlint(toolName string, data []byte) (*sarif.Run, error) {
 		}
 		loc := sarif.NewLocation().
 			WithPhysicalLocation(sarif.NewPhysicalLocation().
-				WithArtifactLocation(sarif.NewArtifactLocation().WithUri(issue.Filepath)).
+				WithArtifactLocation(sarif.NewArtifactLocation().WithURI(issue.Filepath)).
 				WithRegion(region))
 		run.AddResult(
 			sarif.NewRuleResult(issue.Kind).
