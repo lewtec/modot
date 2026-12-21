@@ -16,7 +16,7 @@ type Run struct {
 }
 
 func (Run) Description() string {
-	return "Run rule steps in order (mise:task, make[:target], modot:format/lint, x[.<shell>]:command)"
+	return "Run rule steps in order (mise:task, make[:target], ninja[:target], modot:format/lint, x[.<shell>]:command)"
 }
 
 func (r *Run) Run(ctx context.Context) error {

@@ -1,7 +1,7 @@
 // Package rule implements ordered task steps and their providers.
 //
 // A string step is `<provider>[:<argument>]` (for example `mise:codegen`,
-// `make:all`, `modot:format`, `x:ls -lha`). The x provider accepts an optional
+// `make:all`, `ninja:out.txt`, `modot:format`, `x:ls -lha`). The x provider accepts an optional
 // shell override as `x.<shell>:<command>` (for example
 // `x./usr/bin/bash:ls -lha`). A list step is treated as an x provider argv and
 // executed directly without a shell.
