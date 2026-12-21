@@ -88,9 +88,33 @@ func rewriteCommands(graph *lewflow.Graph) {
 				tasks[j] = interactiveCommand{command: cmd}
 			case *lewflow.Command:
 				tasks[j] = interactiveCommand{command: *cmd}
+			case lewflow.DeferredCommand:
+				tasks[j] = interactiveDeferred{deferred: cmd}
+			case *lewflow.DeferredCommand:
+				tasks[j] = interactiveDeferred{deferred: *cmd}
 			}
 		}
 	}
+}
+
+type interactiveDeferred struct {
+	deferred lewflow.DeferredCommand
+}
+
+func (d interactiveDeferred) Run(ctx context.Context, st *taskgroup.Status) error {
+	if d.deferred.Expand == nil {
+		return nil
+	}
+	cmds, err := d.deferred.Expand(ctx)
+	if err != nil {
+		return err
+	}
+	for _, cmd := range cmds {
+		if err := runInteractiveCommand(ctx, cmd); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type interactiveCommand struct {
@@ -98,23 +122,27 @@ type interactiveCommand struct {
 }
 
 func (c interactiveCommand) Run(ctx context.Context, _ *taskgroup.Status) error {
-	if strings.TrimSpace(c.command.Text) == "" {
+	return runInteractiveCommand(ctx, c.command)
+}
+
+func runInteractiveCommand(ctx context.Context, command lewflow.Command) error {
+	if strings.TrimSpace(command.Text) == "" {
 		return nil
 	}
-	cmd, err := execdriver.Run(ctx, "sh", "-c", c.command.Text)
+	cmd, err := execdriver.Run(ctx, "sh", "-c", command.Text)
 	if err != nil {
 		return err
 	}
-	cmd.Dir = c.command.Dir
+	cmd.Dir = command.Dir
 	if cmd.Dir == "" {
 		cmd.Dir = lewflow.Dir(ctx)
 	}
-	cmd.Env = withInteractive(c.command.Env)
+	cmd.Env = withInteractive(command.Env)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	err = cmd.Run()
-	if err != nil && !c.command.Ignore {
+	if err != nil && !command.Ignore {
 		return err
 	}
 	return nil
