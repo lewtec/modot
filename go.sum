@@ -405,6 +405,8 @@ github.com/lewtec/leaven-tree-sitter/grammar/c v0.0.0-20260927191427-b55c533d023
 github.com/lewtec/leaven-tree-sitter/grammar/c v0.0.0-20260927191427-b55c533d023c/go.mod h1:p9N3TEf+MIH1fRAlRANlY1qKjXCQhCCuoHxpIcA6RAw=
 github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20260927191427-b55c533d023c h1:ZeHHv646GYjOU5DPnqAvbnE4MnT3mAXN2dPWljs7BNY=
 github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20260927191427-b55c533d023c/go.mod h1:IB7OVNZwS8puiE6bD8zgRaaJK5J1+3iOwPtPh7TfSII=
+github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20261205213452-a6682fd6edd6 h1:WY1M5GjkVt0w+s+fJa5lT4WxQlVGvzsntj49YwfRvoQ=
+github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20261205213452-a6682fd6edd6/go.mod h1:IB7OVNZwS8puiE6bD8zgRaaJK5J1+3iOwPtPh7TfSII=
 github.com/lewtec/lewkit v0.0.0-20261130004055-2f95f3ff1199 h1:arqcoBF6Ac90HKe3531oz3L11r/NaABOgML+AOdM+Yg=
 github.com/lewtec/lewkit v0.0.0-20261130004055-2f95f3ff1199/go.mod h1:l/qNHp+/tiC+pIUcgPs253JRXY2+jPNv2j65vJiUgZE=
 github.com/lewtec/lewkit v0.0.0-20261221195347-000fb1551ab4 h1:4hqHCdWv9Mwj29LNB8cldNzKsNYgGhFm59cxsZZKQD4=
@@ -419,6 +421,8 @@ github.com/lewtec/lewkit v0.0.0-20261221203224-e48288c00c8d h1:6LZkInRJJlox6HfyR
 github.com/lewtec/lewkit v0.0.0-20261221203224-e48288c00c8d/go.mod h1:l/qNHp+/tiC+pIUcgPs253JRXY2+jPNv2j65vJiUgZE=
 github.com/lewtec/lewkit v0.0.0-20261221204111-40fbd34adf66 h1:iVed7QM0KIq7KUeBejK1Yo9+rnsYz0B3q2ICLVAJs4Y=
 github.com/lewtec/lewkit v0.0.0-20261221204111-40fbd34adf66/go.mod h1:l/qNHp+/tiC+pIUcgPs253JRXY2+jPNv2j65vJiUgZE=
+github.com/lewtec/lewkit v0.0.0-20261221210020-a838b2597fac h1:zXe5yZrpokdFFf6Uj3BwZSOjpbIHeHdpgRJje92i6+U=
+github.com/lewtec/lewkit v0.0.0-20261221210020-a838b2597fac/go.mod h1:pSH2kSQkvKWfsoxG5ibmoq8J/zAxVaBrc0Sq6l6d81s=
 github.com/lewtec/wazero-tree-sitter/grammar v0.0.0-20260927175003-766673523e06 h1:qYGqfJ5fiQeRfSxsvcOwVbADQsZy8raGYr6l1EpaaOc=
 github.com/lewtec/wazero-tree-sitter/grammar v0.0.0-20260927175003-766673523e06/go.mod h1:xwgf7PJSOWRAqcuffR314NyyEYgsyeTP/Y1FxvykQBk=
 github.com/lib/pq v1.12.3 h1:tTWxr2YLKwIvK90ZXEw8GP7UFHtcbTtty8zsI+YjrfQ=
