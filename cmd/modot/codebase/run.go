@@ -9,6 +9,7 @@ import (
 
 	"github.com/lewtec/lewkit/x/cmd"
 	lewgit "github.com/lewtec/lewkit/x/git"
+	"github.com/lewtec/lewkit/x/taskgroup/progress"
 	"github.com/lewtec/modot/internal/afterwait"
 	"github.com/lewtec/modot/internal/rule"
 	_ "github.com/lewtec/modot/internal/rule/prelude"
@@ -32,7 +33,11 @@ func (r *Run) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if r.Interactive.Value() {
+	// A single root step owns the terminal: passthrough directly when running
+	// in an interactive terminal (e.g. `codebase run make:menuconfig`).
+	// Multi-step runs keep the taskgroup line writer unless --interactive.
+	passthrough := r.Interactive.Value() || (len(raws) == 1 && progress.Interactive())
+	if passthrough {
 		afterwait.Register(ctx, func() error {
 			ictx := rule.WithInteractive(context.WithoutCancel(ctx))
 			return rule.NewRunner(root).RunAll(ictx, raws)
