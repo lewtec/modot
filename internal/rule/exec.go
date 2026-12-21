@@ -16,7 +16,8 @@ func WithInteractive(ctx context.Context) context.Context {
 	return context.WithValue(ctx, interactiveKey{}, true)
 }
 
-func isInteractive(ctx context.Context) bool {
+// Interactive reports whether ctx marks commands for direct terminal stdio.
+func Interactive(ctx context.Context) bool {
 	interactive, ok := ctx.Value(interactiveKey{}).(bool)
 	return ok && interactive
 }
@@ -29,7 +30,7 @@ func RunCommand(ctx context.Context, root, name string, args ...string) error {
 	}
 	cmd.Dir = root
 	cmd.Stdin = os.Stdin
-	if isInteractive(ctx) {
+	if Interactive(ctx) {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		return cmd.Run()
