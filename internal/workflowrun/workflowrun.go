@@ -88,24 +88,24 @@ func rewriteCommands(graph *lewflow.Graph) {
 				tasks[j] = interactiveCommand{command: cmd}
 			case *lewflow.Command:
 				tasks[j] = interactiveCommand{command: *cmd}
-			case lewflow.DeferredCommand:
-				tasks[j] = interactiveDeferred{deferred: cmd}
-			case *lewflow.DeferredCommand:
-				tasks[j] = interactiveDeferred{deferred: *cmd}
+			case lewflow.Thunk:
+				tasks[j] = interactiveThunk{thunk: cmd}
+			case *lewflow.Thunk:
+				tasks[j] = interactiveThunk{thunk: *cmd}
 			}
 		}
 	}
 }
 
-type interactiveDeferred struct {
-	deferred lewflow.DeferredCommand
+type interactiveThunk struct {
+	thunk lewflow.Thunk
 }
 
-func (d interactiveDeferred) Run(ctx context.Context, st *taskgroup.Status) error {
-	if d.deferred.Expand == nil {
+func (t interactiveThunk) Run(ctx context.Context, _ *taskgroup.Status) error {
+	if t.thunk.Eval == nil {
 		return nil
 	}
-	cmds, err := d.deferred.Expand(ctx)
+	cmds, err := t.thunk.Eval(ctx)
 	if err != nil {
 		return err
 	}
