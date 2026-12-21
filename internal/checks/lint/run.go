@@ -30,6 +30,11 @@ type runResult struct {
 	failure *toolFailure
 }
 
+type lintItem struct {
+	tool   checks.Tool
+	detect checks.DetectResult
+}
+
 // RunAll loads CUE lint tools for dir, runs applicable ones in parallel, bundles SARIF.
 // Tool execution failures and findings are returned in the report; execution
 // failures are returned as an error so callers like `modot ci` can fail.
@@ -38,11 +43,7 @@ func RunAll(ctx context.Context, dir string) (*sarif.Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	type item struct {
-		tool   checks.Tool
-		detect checks.DetectResult
-	}
-	var applicable []item
+	var applicable []lintItem
 	for _, t := range tools {
 		if !t.Enable {
 			continue
@@ -62,21 +63,21 @@ func RunAll(ctx context.Context, dir string) (*sarif.Report, error) {
 			slog.Debug("lint tool not applicable", "tool", t.Name)
 			continue
 		}
-		applicable = append(applicable, item{tool: t, detect: det})
+		applicable = append(applicable, lintItem{tool: t, detect: det})
 	}
 	if len(applicable) == 0 {
 		return checks.BundleRuns()
 	}
 
 	// Control: ResolveCmd may EnsureInstalled (httpclient Internet).
-	results, err := taskgroup.Map[item, runResult]{
+	results, err := taskgroup.Map[lintItem, runResult]{
 		Name:     "lint",
 		Items:    applicable,
 		PoolKind: taskgroup.Control,
-		TaskName: func(_ int, it item) string { return "lint:" + it.tool.Name },
-		Fn: func(ctx context.Context, s *taskgroup.Status, it item) (runResult, error) {
+		TaskName: func(_ int, it lintItem) string { return "lint:" + it.tool.Name },
+		Fn: func(ctx context.Context, s *taskgroup.Status, it lintItem) (runResult, error) {
 			s.Update("running " + it.tool.Name)
-			run, err := runOne(ctx, dir, it.tool, it.detect)
+			run, err := runOne(ctx, dir, it)
 			if err != nil {
 				slog.Error("unexpected error", "linter", it.tool.Name, "context", "linter failed", "error", err)
 				return runResult{failure: &toolFailure{name: it.tool.Name, err: err}}, nil
@@ -112,7 +113,8 @@ func RunAll(ctx context.Context, dir string) (*sarif.Report, error) {
 	return report, nil
 }
 
-func runOne(ctx context.Context, dir string, t checks.Tool, det checks.DetectResult) (*sarif.Run, error) {
+func runOne(ctx context.Context, dir string, it lintItem) (*sarif.Run, error) {
+	t, det := it.tool, it.detect
 	cmd, err := checks.BuildCmd(ctx, dir, t, det)
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package modot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -16,6 +17,11 @@ import (
 // Provider runs modot's built-in codebase checks.
 type Provider struct{}
 
+var (
+	ErrLintFindings  = errors.New("lint found issues")
+	ErrUnknownAction = errors.New("unknown modot action")
+)
+
 func (Provider) Name() string { return "modot" }
 
 func (Provider) Run(ctx context.Context, root string, step rule.Step) error {
@@ -28,11 +34,11 @@ func (Provider) Run(ctx context.Context, root string, step rule.Step) error {
 			return err
 		}
 		if count := logFindings(report); count > 0 {
-			return fmt.Errorf("lint found %d issue(s)", count)
+			return fmt.Errorf("%w: %d issue(s)", ErrLintFindings, count)
 		}
 		return nil
 	default:
-		return fmt.Errorf("unknown modot action %q (want format or lint)", step.Arg)
+		return fmt.Errorf("%w %q (want format or lint)", ErrUnknownAction, step.Arg)
 	}
 }
 
