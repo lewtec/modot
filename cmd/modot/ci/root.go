@@ -9,7 +9,7 @@ import (
 type Command struct{}
 
 func (Command) Description() string {
-	return "Run the standard CI flow through mise tasks (modot format/lint fallback)"
+	return "Run ordered rule steps from ci.steps in modot.cue"
 }
 
 func (Command) Run(ctx context.Context) error {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	execdriver "github.com/lewtec/modot/internal/driver/exec"
 	"github.com/lewtec/modot/internal/rule"
@@ -15,6 +16,7 @@ import (
 
 // Provider runs mise tasks.
 type Provider struct {
+	mu    sync.Mutex
 	tasks map[string]map[string]bool
 }
 
@@ -49,12 +51,13 @@ func (*Provider) binary(ctx context.Context, root string) (string, error) {
 }
 
 func (p *Provider) loadTasks(ctx context.Context, root string) (map[string]bool, error) {
-	if p.tasks == nil {
-		p.tasks = map[string]map[string]bool{}
-	}
+	p.mu.Lock()
 	if cached, ok := p.tasks[root]; ok {
+		p.mu.Unlock()
 		return cached, nil
 	}
+	p.mu.Unlock()
+
 	mise, err := p.binary(ctx, root)
 	if err != nil {
 		return nil, err
@@ -88,7 +91,12 @@ func (p *Provider) loadTasks(ctx context.Context, root string) (map[string]bool,
 			}
 		}
 	}
+	p.mu.Lock()
+	if p.tasks == nil {
+		p.tasks = map[string]map[string]bool{}
+	}
 	p.tasks[root] = tasks
+	p.mu.Unlock()
 	return tasks, nil
 }
 
