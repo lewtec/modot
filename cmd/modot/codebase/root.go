@@ -10,6 +10,7 @@ type Command struct {
 	Plan     *Plan
 	Lint     *Lint
 	Format   *Format
+	Run      *Run
 	Version  *Version
 	Lsp      *Lsp
 	CIStatus *CIStatus `cmd:"ci-status"`
