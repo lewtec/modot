@@ -431,6 +431,8 @@ github.com/lewtec/lewkit v0.0.0-20261221215813-644de521e959 h1:ctGcZYowsCI88W/oY
 github.com/lewtec/lewkit v0.0.0-20261221215813-644de521e959/go.mod h1:pSH2kSQkvKWfsoxG5ibmoq8J/zAxVaBrc0Sq6l6d81s=
 github.com/lewtec/lewkit v0.0.0-20261221220243-d71825dd70b4 h1:yiEH0a6kZiLqN6ug2z2MaqTSXwTyewzX/FkUO2DauYA=
 github.com/lewtec/lewkit v0.0.0-20261221220243-d71825dd70b4/go.mod h1:pSH2kSQkvKWfsoxG5ibmoq8J/zAxVaBrc0Sq6l6d81s=
+github.com/lewtec/lewkit v0.0.0-20261221220446-edbc6f2d087d h1:V+TSYHfk1Fxl6UEDzP41eSrK/+NtAsf6XDwbw7ltaB4=
+github.com/lewtec/lewkit v0.0.0-20261221220446-edbc6f2d087d/go.mod h1:pSH2kSQkvKWfsoxG5ibmoq8J/zAxVaBrc0Sq6l6d81s=
 github.com/lewtec/wazero-tree-sitter/grammar v0.0.0-20260927175003-766673523e06 h1:qYGqfJ5fiQeRfSxsvcOwVbADQsZy8raGYr6l1EpaaOc=
 github.com/lewtec/wazero-tree-sitter/grammar v0.0.0-20260927175003-766673523e06/go.mod h1:xwgf7PJSOWRAqcuffR314NyyEYgsyeTP/Y1FxvykQBk=
 github.com/lib/pq v1.12.3 h1:tTWxr2YLKwIvK90ZXEw8GP7UFHtcbTtty8zsI+YjrfQ=
