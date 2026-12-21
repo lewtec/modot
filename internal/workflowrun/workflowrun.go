@@ -29,10 +29,10 @@ func Make(ctx context.Context, file, dir string, assigns, targets []string) erro
 		return err
 	}
 	graph, err := parsed.Graph(ctx, targets)
-	if err != nil {
-		return err
+	if err == nil {
+		return Graph(ctx, graph, targets)
 	}
-	return Graph(ctx, graph, targets)
+	return err
 }
 
 // Ninja loads a ninja file and runs targets through the workflow graph.
@@ -42,10 +42,10 @@ func Ninja(ctx context.Context, file, dir string, targets []string) error {
 		return err
 	}
 	graph, err := parsed.Graph(targets)
-	if err != nil {
-		return err
+	if err == nil {
+		return Graph(ctx, graph, targets)
 	}
-	return Graph(ctx, graph, targets)
+	return err
 }
 
 // Graph runs graph targets in order on ctx's session. Interactive runs use a
@@ -60,10 +60,10 @@ func Graph(ctx context.Context, graph lewflow.Graph, targets []string) error {
 		return err
 	}
 	future, err := lewflow.Run(ctx, graph, targets)
-	if err != nil {
-		return err
+	if err == nil {
+		return future.Wait(ctx)
 	}
-	return future.Wait(ctx)
+	return err
 }
 
 func runInteractive(ctx context.Context, graph lewflow.Graph, targets []string) error {
