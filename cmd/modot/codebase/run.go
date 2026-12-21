@@ -9,12 +9,14 @@ import (
 
 	"github.com/lewtec/lewkit/x/cmd"
 	lewgit "github.com/lewtec/lewkit/x/git"
+	"github.com/lewtec/modot/internal/afterwait"
 	"github.com/lewtec/modot/internal/rule"
 	_ "github.com/lewtec/modot/internal/rule/prelude"
 )
 
 type Run struct {
-	rules []cmd.StringArg
+	Interactive cmd.Flag `long:"interactive" help:"Run steps with real terminal stdio for TUI commands like make menuconfig"`
+	rules       []cmd.StringArg
 }
 
 func (Run) Description() string {
@@ -29,6 +31,13 @@ func (r *Run) Run(ctx context.Context) error {
 	root, err := ruleRoot(ctx)
 	if err != nil {
 		return err
+	}
+	if r.Interactive.Value() {
+		afterwait.Register(ctx, func() error {
+			ictx := rule.WithInteractive(context.WithoutCancel(ctx))
+			return rule.NewRunner(root).RunAll(ictx, raws)
+		})
+		return nil
 	}
 	return rule.NewRunner(root).RunAll(ctx, raws)
 }
