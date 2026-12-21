@@ -17,8 +17,8 @@ func WithInteractive(ctx context.Context) context.Context {
 }
 
 func isInteractive(ctx context.Context) bool {
-	interactive, _ := ctx.Value(interactiveKey{}).(bool)
-	return interactive
+	interactive, ok := ctx.Value(interactiveKey{}).(bool)
+	return ok && interactive
 }
 
 // RunCommand executes name with args in root, wiring stdio to the process.

@@ -2,7 +2,7 @@ package x
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -13,6 +13,9 @@ import (
 // Provider runs explicit shell/argv commands.
 type Provider struct{}
 
+// ErrCommandRequired is returned when an x string rule has no command.
+var ErrCommandRequired = errors.New("x rule requires a command after ':'")
+
 func (Provider) Name() string { return "x" }
 
 func (Provider) Run(ctx context.Context, root string, step rule.Step) error {
@@ -21,7 +24,7 @@ func (Provider) Run(ctx context.Context, root string, step rule.Step) error {
 	}
 	command := strings.TrimSpace(step.Arg)
 	if command == "" {
-		return fmt.Errorf("x rule requires a command after ':'")
+		return ErrCommandRequired
 	}
 	shellPath := step.Shell
 	if shellPath == "" {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -20,12 +21,17 @@ type Provider struct {
 	tasks map[string]map[string]bool
 }
 
+var (
+	ErrTaskRequired = errors.New("mise rule requires a task after ':'")
+	ErrTaskNotFound = errors.New("mise task not found")
+)
+
 func (*Provider) Name() string { return "mise" }
 
 func (p *Provider) Run(ctx context.Context, root string, step rule.Step) error {
 	task := strings.TrimSpace(step.Arg)
 	if task == "" {
-		return fmt.Errorf("mise rule requires a task after ':'")
+		return ErrTaskRequired
 	}
 	tasks, err := p.loadTasks(ctx, root)
 	if err != nil {
@@ -37,13 +43,13 @@ func (p *Provider) Run(ctx context.Context, root string, step rule.Step) error {
 			names = append(names, name)
 		}
 		sort.Strings(names)
-		return fmt.Errorf("mise task %q not found (available: %s)", task, strings.Join(names, ", "))
+		return fmt.Errorf("%w: %q (available: %s)", ErrTaskNotFound, task, strings.Join(names, ", "))
 	}
 	mise, err := p.binary(ctx, root)
-	if err != nil {
-		return err
+	if err == nil {
+		return rule.RunCommand(ctx, root, mise, "run", task)
 	}
-	return rule.RunCommand(ctx, root, mise, "run", task)
+	return err
 }
 
 func (*Provider) binary(ctx context.Context, root string) (string, error) {

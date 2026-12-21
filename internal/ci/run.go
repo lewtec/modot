@@ -18,6 +18,9 @@ type config struct {
 	Steps []any `json:"steps"`
 }
 
+// ErrNoCISteps is returned when modot.cue has no ci block.
+var ErrNoCISteps = errors.New("no ci.steps configured in modot.cue")
+
 // Run executes the ordered rule list from the CUE `ci.steps` block.
 func Run(ctx context.Context, dir string) error {
 	root, err := resolveRoot(ctx, dir)
@@ -31,7 +34,7 @@ func Run(ctx context.Context, dir string) error {
 	var raw config
 	if err := cfg.Decode("ci", &raw); err != nil {
 		if errors.Is(err, configcue.ErrKeyNotFound) {
-			return fmt.Errorf("no ci.steps configured in modot.cue")
+			return ErrNoCISteps
 		}
 		return fmt.Errorf("decode ci config: %w", err)
 	}

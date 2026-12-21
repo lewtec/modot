@@ -2,6 +2,7 @@ package rule
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -18,6 +19,8 @@ type Provider interface {
 var (
 	registryMu sync.RWMutex
 	registry   = map[string]Provider{}
+
+	ErrUnknownProvider = errors.New("unknown rule provider")
 )
 
 // Register adds a provider to the global registry. Provider packages call
@@ -65,19 +68,19 @@ func NewRunner(root string) *Runner {
 // Run executes one string rule reference.
 func (r *Runner) Run(ctx context.Context, raw string) error {
 	step, err := Parse(raw)
-	if err != nil {
-		return err
+	if err == nil {
+		return r.RunStep(ctx, step)
 	}
-	return r.RunStep(ctx, step)
+	return err
 }
 
 // RunArgv executes an x argv step directly without a shell.
 func (r *Runner) RunArgv(ctx context.Context, argv []string) error {
 	step, err := stepFromArgv(argv)
-	if err != nil {
-		return err
+	if err == nil {
+		return r.RunStep(ctx, step)
 	}
-	return r.RunStep(ctx, step)
+	return err
 }
 
 // RunStep executes an already parsed step.
@@ -89,7 +92,7 @@ func (r *Runner) RunStep(ctx context.Context, step Step) error {
 			names = append(names, name)
 		}
 		sort.Strings(names)
-		return fmt.Errorf("unknown rule provider %q (known: %s)", step.Provider, strings.Join(names, ", "))
+		return fmt.Errorf("%w %q (known: %s)", ErrUnknownProvider, step.Provider, strings.Join(names, ", "))
 	}
 	slog.Info("run rule", "rule", step.String(), "provider", step.Provider)
 	if err := provider.Run(ctx, r.root, step); err != nil {

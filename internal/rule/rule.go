@@ -8,8 +8,19 @@
 package rule
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+)
+
+var (
+	ErrEmptyRule           = errors.New("empty rule reference")
+	ErrNoProvider          = errors.New("rule has no provider")
+	ErrInvalidShell        = errors.New("rule has an invalid shell override")
+	ErrShellNotSupported   = errors.New("provider does not support shell overrides")
+	ErrInvalidStep         = errors.New("invalid step")
+	ErrEmptyArgv           = errors.New("argv step is empty")
+	ErrEmptyArgvExecutable = errors.New("argv step has an empty executable")
 )
 
 // Step is a task step ready for dispatch to a provider.
@@ -39,7 +50,7 @@ func (s Step) String() string {
 func Parse(raw string) (Step, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return Step{}, fmt.Errorf("empty rule reference")
+		return Step{}, ErrEmptyRule
 	}
 	spec, arg := trimmed, ""
 	if idx := strings.IndexByte(trimmed, ':'); idx >= 0 {
@@ -47,21 +58,21 @@ func Parse(raw string) (Step, error) {
 		arg = trimmed[idx+1:]
 	}
 	if spec == "" {
-		return Step{}, fmt.Errorf("rule %q has no provider", raw)
+		return Step{}, fmt.Errorf("%w: %q", ErrNoProvider, raw)
 	}
 	provider, shell := spec, ""
 	if idx := strings.IndexByte(spec, '.'); idx >= 0 {
 		provider = spec[:idx]
 		shell = spec[idx+1:]
 		if provider == "" || shell == "" {
-			return Step{}, fmt.Errorf("rule %q has an invalid shell override", raw)
+			return Step{}, fmt.Errorf("%w: %q", ErrInvalidShell, raw)
 		}
 	}
 	if provider == "" {
-		return Step{}, fmt.Errorf("rule %q has no provider", raw)
+		return Step{}, fmt.Errorf("%w: %q", ErrNoProvider, raw)
 	}
 	if shell != "" && provider != "x" {
-		return Step{}, fmt.Errorf("rule %q: provider %q does not support shell overrides", raw, provider)
+		return Step{}, fmt.Errorf("%w: %q: provider %q", ErrShellNotSupported, raw, provider)
 	}
 	return Step{Provider: provider, Arg: arg, Shell: shell}, nil
 }
@@ -77,7 +88,7 @@ func FromValue(value any) (Step, error) {
 		for i, item := range v {
 			s, ok := item.(string)
 			if !ok {
-				return Step{}, fmt.Errorf("argv step item %d is %T, want string", i, item)
+				return Step{}, fmt.Errorf("%w: argv step item %d is %T, want string", ErrInvalidStep, i, item)
 			}
 			argv = append(argv, s)
 		}
@@ -85,16 +96,16 @@ func FromValue(value any) (Step, error) {
 	case []string:
 		return stepFromArgv(v)
 	default:
-		return Step{}, fmt.Errorf("step must be a string reference or a string list, got %T", value)
+		return Step{}, fmt.Errorf("%w: step must be a string reference or a string list, got %T", ErrInvalidStep, value)
 	}
 }
 
 func stepFromArgv(argv []string) (Step, error) {
 	if len(argv) == 0 {
-		return Step{}, fmt.Errorf("argv step is empty")
+		return Step{}, ErrEmptyArgv
 	}
 	if strings.TrimSpace(argv[0]) == "" {
-		return Step{}, fmt.Errorf("argv step has an empty executable")
+		return Step{}, ErrEmptyArgvExecutable
 	}
 	return Step{
 		Provider: "x",
