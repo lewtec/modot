@@ -2,7 +2,6 @@ package codebase
 
 import (
 	"context"
-	"errors"
 
 	"github.com/lewtec/lewkit/x/cmd"
 	"github.com/lewtec/lewkit/x/taskgroup/progress"
@@ -23,7 +22,7 @@ func (Run) Description() string {
 func (r *Run) Run(ctx context.Context) error {
 	raws := cmd.Values(r.rules)
 	if len(raws) == 0 {
-		return errors.New("usage: modot codebase run <rule> [<rule>...]")
+		return cmd.ErrUsage
 	}
 	root, err := gitRoot(ctx)
 	if err != nil {
