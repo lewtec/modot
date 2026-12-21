@@ -22,6 +22,7 @@ import (
 	pkg_tool "github.com/lewtec/modot/cmd/modot/tool"
 	pkg_utils "github.com/lewtec/modot/cmd/modot/utils"
 	pkg_history "github.com/lewtec/modot/cmd/modot/utils/history"
+	pkg_workflow "github.com/lewtec/modot/cmd/modot/workflow"
 )
 
 // cli is the modot command spec. Process flags live on cmd.App[cli].
@@ -47,6 +48,7 @@ type cli struct {
 	System      *pkg_system.Command
 	Tool        *pkg_tool.Command
 	Utils       *pkg_utils.Command
+	Workflow    *pkg_workflow.Command
 }
 
 func (cli) Description() string {

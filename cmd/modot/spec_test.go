@@ -79,6 +79,15 @@ func TestLintFormatParse(t *testing.T) {
 	assert.Equal(t, "sarif", app.Args.Codebase.Lint.Format.Value().String())
 }
 
+func TestWorkflowMakeParse(t *testing.T) {
+	app := cmd.ParseOK[cmd.App[cli]](t, "workflow", "make", "-C", ".", "--no-print-directory", "-f", "Makefile", "all", "CC=cc")
+	require.NotNil(t, app.Args.Workflow)
+	require.NotNil(t, app.Args.Workflow.Make)
+
+	app = cmd.ParseOK[cmd.App[cli]](t, "workflow", "ninja", "-C", ".", "build.ninja")
+	require.NotNil(t, app.Args.Workflow.Ninja)
+}
+
 func TestOpenLazyOmitsBin(t *testing.T) {
 	// Hermes shim and `open mise` docs: open lazy --home <tool> -- <args>
 	app := cmd.ParseOK[cmd.App[cli]](t, "open", "lazy", "--home", "uv", "--", "run", "--project", "/tmp/hermes", "hermes")

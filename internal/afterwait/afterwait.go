@@ -23,17 +23,19 @@ func With(ctx context.Context) context.Context {
 }
 
 // Register appends fn to run after the session wait. No-op without With.
-func Register(ctx context.Context, fn func() error) {
+// It reports whether fn was registered.
+func Register(ctx context.Context, fn func() error) bool {
 	if fn == nil {
-		return
+		return false
 	}
 	r, ok := ctx.Value(ctxKey{}).(*registry)
 	if !ok || r == nil {
-		return
+		return false
 	}
 	r.mu.Lock()
 	r.fn = append(r.fn, fn)
 	r.mu.Unlock()
+	return true
 }
 
 // Exec registers cmd to run with process stdio after the session wait.
