@@ -5,6 +5,7 @@ import (
 
 	"github.com/lewtec/lewkit/x/cmd"
 	"github.com/lewtec/lewkit/x/taskgroup"
+	pkg_ci "github.com/lewtec/modot/cmd/modot/ci"
 	pkg_codebase "github.com/lewtec/modot/cmd/modot/codebase"
 	pkg_dashboard "github.com/lewtec/modot/cmd/modot/dashboard"
 	pkg_driver "github.com/lewtec/modot/cmd/modot/driver"
@@ -30,6 +31,7 @@ type cli struct {
 	NoCache       cmd.Flag `long:"no-cache" help:"Ignore install/module/source/shell caches; re-fetch locked tools; treat deploy noops as updates (also MODOT_NO_CACHE)" env:"MODOT_NO_CACHE" ctx:"no-cache"`
 
 	Codebase    *pkg_codebase.Command
+	CI          *pkg_ci.Command `cmd:"ci"`
 	Dashboard   *pkg_dashboard.Command
 	Driver      *pkg_driver.Command
 	Experiments *pkg_experiments.Command

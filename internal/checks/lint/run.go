@@ -3,6 +3,7 @@ package lint
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -13,8 +14,25 @@ import (
 	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
 
+type toolFailure struct {
+	name string
+	err  error
+}
+
+func (f *toolFailure) Error() string {
+	return f.name + ": " + f.err.Error()
+}
+
+func (f *toolFailure) Unwrap() error { return f.err }
+
+type runResult struct {
+	run     *sarif.Run
+	failure *toolFailure
+}
+
 // RunAll loads CUE lint tools for dir, runs applicable ones in parallel, bundles SARIF.
-// A single tool failure is logged and omitted so siblings still contribute.
+// Tool execution failures and findings are returned in the report; execution
+// failures are returned as an error so callers like `modot ci` can fail.
 func RunAll(ctx context.Context, dir string) (*sarif.Report, error) {
 	tools, err := checks.LoadToolsForDir(ctx, dir, "lint")
 	if err != nil {
@@ -51,32 +69,47 @@ func RunAll(ctx context.Context, dir string) (*sarif.Report, error) {
 	}
 
 	// Control: ResolveCmd may EnsureInstalled (httpclient Internet).
-	runs, err := taskgroup.Map[item, *sarif.Run]{
+	results, err := taskgroup.Map[item, runResult]{
 		Name:     "lint",
 		Items:    applicable,
 		PoolKind: taskgroup.Control,
 		TaskName: func(_ int, it item) string { return "lint:" + it.tool.Name },
-		Fn: func(ctx context.Context, s *taskgroup.Status, it item) (*sarif.Run, error) {
+		Fn: func(ctx context.Context, s *taskgroup.Status, it item) (runResult, error) {
 			s.Update("running " + it.tool.Name)
 			run, err := runOne(ctx, dir, it.tool, it.detect)
 			if err != nil {
-				if err != nil {
-					slog.Error("unexpected error", "linter", it.tool.Name, "context", "linter failed", "error", err)
-				}
-				return nil, nil
+				slog.Error("unexpected error", "linter", it.tool.Name, "context", "linter failed", "error", err)
+				return runResult{failure: &toolFailure{name: it.tool.Name, err: err}}, nil
 			}
 			resultCount := 0
 			if run != nil {
 				resultCount = len(run.Results)
 			}
 			slog.Info("linter ok", "linter", it.tool.Name, "sarif_results", resultCount)
-			return run, nil
+			return runResult{run: run}, nil
 		},
 	}.Run(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return checks.BundleRuns(runs...)
+	runs := make([]*sarif.Run, 0, len(results))
+	var failures []error
+	for _, result := range results {
+		if result.run != nil {
+			runs = append(runs, result.run)
+		}
+		if result.failure != nil {
+			failures = append(failures, result.failure)
+		}
+	}
+	report, err := checks.BundleRuns(runs...)
+	if err != nil {
+		return nil, err
+	}
+	if len(failures) > 0 {
+		return report, fmt.Errorf("linting failed for %d tools: %w", len(failures), errors.Join(failures...))
+	}
+	return report, nil
 }
 
 func runOne(ctx context.Context, dir string, t checks.Tool, det checks.DetectResult) (*sarif.Run, error) {
