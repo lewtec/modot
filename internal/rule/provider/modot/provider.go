@@ -7,9 +7,11 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/lewtec/lewkit/x/taskgroup"
+	"github.com/lewtec/lewkit/x/workflow"
+	lewdriver "github.com/lewtec/lewkit/x/workflow/driver"
 	"github.com/lewtec/modot/internal/checks/formatter"
 	"github.com/lewtec/modot/internal/checks/lint"
-	"github.com/lewtec/modot/internal/rule"
 
 	"github.com/owenrumney/go-sarif/v3/pkg/report/v210/sarif"
 )
@@ -24,22 +26,34 @@ var (
 
 func (Provider) Name() string { return "modot" }
 
-func (Provider) Run(ctx context.Context, root string, step rule.Step) error {
-	switch strings.TrimSpace(step.Arg) {
+func (Provider) Build(_ context.Context, req lewdriver.Request) (lewdriver.Plan, error) {
+	root := req.Root
+	action := strings.TrimSpace(req.Step.Arg)
+	var run func(context.Context) error
+	switch action {
 	case "format":
-		return formatter.RunAll(ctx, root)
+		run = func(ctx context.Context) error {
+			return formatter.RunAll(ctx, root)
+		}
 	case "lint":
-		report, err := lint.RunAll(ctx, root)
-		if err != nil {
-			return err
+		run = func(ctx context.Context) error {
+			report, err := lint.RunAll(ctx, root)
+			if err != nil {
+				return err
+			}
+			if count := logFindings(report); count > 0 {
+				return fmt.Errorf("%w: %d issue(s)", ErrLintFindings, count)
+			}
+			return nil
 		}
-		if count := logFindings(report); count > 0 {
-			return fmt.Errorf("%w: %d issue(s)", ErrLintFindings, count)
-		}
-		return nil
 	default:
-		return fmt.Errorf("%w %q (want format or lint)", ErrUnknownAction, step.Arg)
+		return lewdriver.Plan{}, fmt.Errorf("%w %q (want format or lint)", ErrUnknownAction, req.Step.Arg)
 	}
+	name := req.Step.String()
+	task := workflow.Func(func(ctx context.Context, _ *taskgroup.Status) error {
+		return run(ctx)
+	})
+	return lewdriver.SingleStep(root, name, name, task), nil
 }
 
 func logFindings(report *sarif.Report) int {
@@ -75,5 +89,5 @@ func logFindings(report *sarif.Report) int {
 }
 
 func init() {
-	rule.Register(Provider{})
+	lewdriver.Register(Provider{})
 }

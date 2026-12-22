@@ -42,6 +42,10 @@ lazy_tools: {
 		ref:  *"github:deterministic-machines/deslop-please" | string
 		bins: *["deslop-please"] | [...string]
 	}
+	taskfile: {
+		ref:  *"github:go-task/task" | string
+		bins: *["task"] | [...string]
+	}
 }
 
 lint: {

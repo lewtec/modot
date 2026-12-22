@@ -6,10 +6,9 @@ import (
 
 	"github.com/lewtec/lewkit/x/cmd"
 	lewflow "github.com/lewtec/lewkit/x/workflow"
+	lewdriver "github.com/lewtec/lewkit/x/workflow/driver"
 	makefile "github.com/lewtec/lewkit/x/workflow/make"
 	"github.com/lewtec/modot/internal/afterwait"
-	"github.com/lewtec/modot/internal/rule"
-	"github.com/lewtec/modot/internal/workflowrun"
 )
 
 // Command groups the workflow graph subcommands.
@@ -41,7 +40,7 @@ func (c *MakeCommand) Run(ctx context.Context) error {
 	dir := c.dir.Value()
 	file := lewflow.Join(dir, c.file.Value())
 	run := func(ctx context.Context) error {
-		return workflowrun.Make(ctx, file, dir, assigns, targets)
+		return lewdriver.RunMake(ctx, file, dir, assigns, targets)
 	}
 	return runOrAfterWait(ctx, run)
 }
@@ -62,16 +61,16 @@ func (c *NinjaCommand) Run(ctx context.Context) error {
 	dir := c.dir.Value()
 	file := lewflow.Join(dir, c.file.Value())
 	run := func(ctx context.Context) error {
-		return workflowrun.Ninja(ctx, file, dir, targets)
+		return lewdriver.RunNinja(ctx, file, dir, targets)
 	}
 	return runOrAfterWait(ctx, run)
 }
 
 // runOrAfterWait defers interactive graphs until the progress UI is gone.
 func runOrAfterWait(ctx context.Context, run func(context.Context) error) error {
-	if workflowrun.Interactive(ctx) {
+	if lewdriver.Interactive(ctx) {
 		registered := afterwait.Register(ctx, func() error {
-			return run(rule.WithInteractive(context.WithoutCancel(ctx)))
+			return run(lewdriver.WithInteractive(context.WithoutCancel(ctx)))
 		})
 		if registered {
 			return nil

@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	lewgit "github.com/lewtec/lewkit/x/git"
+	lewdriver "github.com/lewtec/lewkit/x/workflow/driver"
 	"github.com/lewtec/modot/internal/configcue"
-	"github.com/lewtec/modot/internal/rule"
 	_ "github.com/lewtec/modot/internal/rule/prelude"
 )
 
@@ -38,9 +38,9 @@ func Run(ctx context.Context, dir string) error {
 		}
 		return fmt.Errorf("decode ci config: %w", err)
 	}
-	runner := rule.NewRunner(root)
+	runner := lewdriver.NewRunner(root)
 	for i, rawStep := range raw.Steps {
-		step, err := rule.FromValue(rawStep)
+		step, err := lewdriver.FromValue(rawStep)
 		if err != nil {
 			return fmt.Errorf("ci.steps[%d]: %w", i, err)
 		}
