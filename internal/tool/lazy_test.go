@@ -46,6 +46,7 @@ lazy_tools: {
     {"kind": "tool", "ref": "github:lucasew/ci-status", "currentValue": "0.1.0", "depName": "lucasew/ci-status", "datasource": "github-releases"},
     {"kind": "tool", "ref": "registry:patlint", "currentValue": "0.1.0", "depName": "lewtec/patlint", "datasource": "github-releases"},
     {"kind": "tool", "ref": "github:deterministic-machines/deslop-please", "currentValue": "0.1.0", "depName": "deterministic-machines/deslop-please", "datasource": "github-releases"},
+    {"kind": "tool", "ref": "github:go-task/task", "currentValue": "0.1.0", "depName": "go-task/task", "datasource": "github-releases"},
     {"kind": "tool", "ref": "mise:go:golang.org/x/vuln/cmd/govulncheck", "currentValue": "0.1.0"}
   ]
 }

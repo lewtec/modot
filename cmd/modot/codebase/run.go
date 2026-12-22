@@ -5,8 +5,8 @@ import (
 
 	"github.com/lewtec/lewkit/x/cmd"
 	"github.com/lewtec/lewkit/x/taskgroup/progress"
+	lewdriver "github.com/lewtec/lewkit/x/workflow/driver"
 	"github.com/lewtec/modot/internal/afterwait"
-	"github.com/lewtec/modot/internal/rule"
 	_ "github.com/lewtec/modot/internal/rule/prelude"
 )
 
@@ -16,7 +16,7 @@ type Run struct {
 }
 
 func (Run) Description() string {
-	return "Run rule steps in order (mise:task, make[:target], ninja[:target], modot:format/lint, x[.<shell>]:command)"
+	return "Run rule steps in order (mise:task, make[:target], ninja[:target], taskfile[:task], modot:format/lint, x[.<shell>]:command)"
 }
 
 func (r *Run) Run(ctx context.Context) error {
@@ -35,10 +35,10 @@ func (r *Run) Run(ctx context.Context) error {
 	if passthrough {
 		afterwait.Register(ctx, func() error {
 			// Session.Wait cancels the task context, so detach the after-wait run.
-			ictx := rule.WithInteractive(context.WithoutCancel(ctx))
-			return rule.NewRunner(root).RunAll(ictx, raws)
+			ictx := lewdriver.WithInteractive(context.WithoutCancel(ctx))
+			return lewdriver.NewRunner(root).RunAll(ictx, raws)
 		})
 		return nil
 	}
-	return rule.NewRunner(root).RunAll(ctx, raws)
+	return lewdriver.NewRunner(root).RunAll(ctx, raws)
 }
