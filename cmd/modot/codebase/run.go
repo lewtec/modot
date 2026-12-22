@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/lewtec/lewkit/x/cmd"
-	"github.com/lewtec/lewkit/x/taskgroup/progress"
 	lewdriver "github.com/lewtec/lewkit/x/workflow/driver"
 	"github.com/lewtec/modot/internal/afterwait"
 	_ "github.com/lewtec/modot/internal/rule/prelude"
@@ -28,11 +27,9 @@ func (r *Run) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// A single root step owns the terminal: passthrough directly when running
-	// in an interactive terminal (e.g. `codebase run make:menuconfig`).
-	// Multi-step runs keep the taskgroup line writer unless --interactive.
-	passthrough := r.Interactive.Value() || (len(raws) == 1 && progress.Interactive())
-	if passthrough {
+	// TUI recipes such as menuconfig need the real terminal, so pass-through
+	// is opt-in. Without --interactive every step runs inside the progress view.
+	if r.Interactive.Value() {
 		afterwait.Register(ctx, func() error {
 			// Session.Wait cancels the task context, so detach the after-wait run.
 			ictx := lewdriver.WithInteractive(context.WithoutCancel(ctx))
