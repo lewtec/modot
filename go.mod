@@ -14,7 +14,7 @@ require (
 	github.com/lewtec/lewkit v0.0.0-20261222173030-1734ad04a133
 	github.com/owenrumney/go-sarif/v3 v3.3.2
 	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58
-	github.com/pelletier/go-toml/v2 v2.3.1
+	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/image v0.42.0
 	golang.org/x/term v0.48.0
