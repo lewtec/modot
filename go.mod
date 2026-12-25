@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	cuelang.org/go v0.17.1
-	github.com/Masterminds/semver/v3 v3.3.0
+	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/a-h/templ v0.3.1070
 	github.com/alecthomas/chroma/v3 v3.1.1
 	github.com/git-pkgs/gitignore v1.2.0
