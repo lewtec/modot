@@ -7,7 +7,7 @@ require (
 	github.com/Masterminds/semver/v3 v3.3.0
 	github.com/a-h/templ v0.3.1070
 	github.com/alecthomas/chroma/v3 v3.1.1
-	github.com/git-pkgs/gitignore v1.2.0
+	github.com/git-pkgs/gitignore v1.4.1
 	github.com/gokrazy/rsync v0.3.3
 	github.com/google/go-cmp v0.7.0
 	github.com/ktr0731/go-fuzzyfinder v0.9.0
